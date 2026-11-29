@@ -1,10 +1,7 @@
 import { useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Calculator, RefreshCw, Sparkles, Download, Percent } from "lucide-react";
+import { Calculator, RefreshCw, Sparkles, Download, Percent, Check } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -381,9 +378,11 @@ const Index = () => {
     });
 
     if (Math.abs(deficit) < 0.01) {
-      toast.success("완벽한 배점입니다! 선다형 부족값이 0입니다.");
+      toast.success("선다형 배점이 총점과 정확히 맞습니다");
     } else {
-      toast.info("선다형 부족값을 확인하고 난이도를 조정해주세요");
+      toast.info(`선다형 합계가 총점과 ${formatScore(Math.abs(deficit))}점 차이 납니다`, {
+        description: "100점 자동 맞추기를 누르거나 일부 문항의 난이도를 바꿔 보세요.",
+      });
     }
   };
 
@@ -510,468 +509,480 @@ const Index = () => {
     toast.success("엑셀 파일이 다운로드되었습니다");
   };
 
+  const LEVELS: Difficulty[] = ["A", "B", "C", "D", "E"];
+  const ratioSum = Object.values(ratios).reduce((sum, r) => sum + r, 0);
+  const ratioOk = Math.abs(ratioSum - 100) < 0.01;
+  const markedCount = questions.filter((q) => q.difficulty).length;
+  const mcBalanced = result ? Math.abs(result.deficit) < 0.01 : false;
+  const writtenBalanced = Math.abs(writtenDeficit) < 0.01;
+  const isIntegerScore = (s: number) => s > 0 && Math.abs(s - Math.round(s)) < 1e-9;
+  const integerItems = result ? questions.filter((q) => isIntegerScore(q.score)).map((q) => q.id) : [];
+
+  const numberField = (
+    id: string,
+    label: string,
+    value: string,
+    onChange: (v: string) => void,
+    placeholder: string,
+    step?: string,
+    hint?: string,
+  ) => (
+    <div>
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      <Input
+        id={id}
+        type="number"
+        inputMode="decimal"
+        step={step}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="num h-10 bg-card text-base"
+      />
+      {hint && <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+    </div>
+  );
+
+  const diffLabel = (d: Difficulty) =>
+    ({ A: "상", B: "중상", C: "중", D: "중하", E: "하" })[d as "A" | "B" | "C" | "D" | "E"] ?? "";
+
   return (
-    <div className="min-h-screen py-4 md:py-8 px-2 md:px-4 bg-gradient-to-br from-background via-background to-primary/5">
-      <div className="max-w-6xl mx-auto space-y-4 md:space-y-6">
-        <div className="text-center space-y-2 animate-fade-in px-2">
-          <h1 className="text-2xl md:text-4xl font-bold bg-gradient-to-r from-primary via-primary to-secondary bg-clip-text text-transparent">
+    <div className="min-h-screen px-3 pb-10 pt-6 md:px-6 md:pt-10">
+      <div className="mx-auto max-w-7xl">
+        <header className="mb-6 md:mb-8">
+          <p className="text-sm text-muted-foreground">대전이문고등학교</p>
+          <h1 className="mt-1 font-serif text-3xl font-bold tracking-tight md:text-[2.75rem] md:leading-tight">
             지필평가 배점 계산기
           </h1>
-          <p className="text-muted-foreground text-sm md:text-base">
-            문항 수와 난이도에 따라 배점을 자동으로 계산해 줍니다. :D
+          <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+            문항 수와 난이도만 정하면 소수 배점으로 총점을 정확히 맞춰 드립니다.
           </p>
-        </div>
+          <div className="mt-5" style={{ borderTop: "3px double hsl(var(--foreground) / 0.8)" }} />
+        </header>
 
-        <Card className="border-primary/20 shadow-lg">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calculator className="w-5 h-5 text-primary" />
+        <div className="grid items-start gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+          {/* ── 설정 패널 ── */}
+          <aside className="sheet p-5 md:p-6 lg:sticky lg:top-6">
+            <h2 className="mb-5 flex items-center gap-2 font-serif text-xl font-bold">
+              <Calculator className="h-5 w-5 text-primary" aria-hidden />
               기본 설정
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="totalScore">선다형 총점</Label>
-                <Input
-                  id="totalScore"
-                  type="number"
-                  value={totalScoreInput}
-                  onChange={(e) => {
-                    const v = e.target.value;
+            </h2>
+
+            <div className="field-group">
+              <h3 className="field-group-title">선다형</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {numberField(
+                  "totalScore",
+                  "총점",
+                  totalScoreInput,
+                  (v) => {
                     setTotalScoreInput(v);
                     setTotalScore(v === "" ? 0 : Number(v) || 0);
-                  }}
-                  placeholder="예: 100"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="questionCount">선다형 문항 수</Label>
-                <Input
-                  id="questionCount"
-                  type="number"
-                  value={questionCountInput}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  },
+                  "예: 70",
+                )}
+                {numberField(
+                  "questionCount",
+                  "문항 수",
+                  questionCountInput,
+                  (v) => {
                     setQuestionCountInput(v);
                     setQuestionCount(v === "" ? 0 : Number(v) || 0);
-                  }}
-                  placeholder="예: 20"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="scoreDiff">난이도별 점수 차이</Label>
-                <Input
-                  id="scoreDiff"
-                  type="number"
-                  step="0.1"
-                  value={scoreDiffInput}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  },
+                  "예: 20",
+                )}
+                {numberField(
+                  "scoreDiff",
+                  "난이도별 점수 차이",
+                  scoreDiffInput,
+                  (v) => {
                     setScoreDiffInput(v);
                     setScoreDiff(v === "" ? 0 : Number(v) || 0);
-                  }}
-                  placeholder="예: 0.2"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="writtenScore">서술형 총점</Label>
-                <Input
-                  id="writtenScore"
-                  type="number"
-                  value={writtenScoreInput}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setWrittenScoreInput(v);
-                    setWrittenScore(v === "" ? 0 : Number(v) || 0);
-                  }}
-                  placeholder="예: 0"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="writtenQuestionCount">서술형 문항 수</Label>
-                <Input
-                  id="writtenQuestionCount"
-                  type="number"
-                  value={writtenQuestionCountInput}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setWrittenQuestionCountInput(v);
-                    setWrittenQuestionCount(v === "" ? 0 : Number(v) || 0);
-                  }}
-                  placeholder="예: 0"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mt-4 items-end">
-              <div className="space-y-2">
-                <Label htmlFor="maxScore">문항 최대 배점 (선택)</Label>
-                <Input
-                  id="maxScore"
-                  type="number"
-                  step="0.1"
-                  value={maxScoreInput}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  },
+                  "예: 0.2",
+                  "0.1",
+                )}
+                {numberField(
+                  "maxScore",
+                  "문항 최대 배점",
+                  maxScoreInput,
+                  (v) => {
                     setMaxScoreInput(v);
                     setMaxScore(v === "" ? 0 : Number(v) || 0);
-                  }}
-                  placeholder="예: 6 (미입력시 제한 없음)"
-                />
-              </div>
-              <div className="md:col-span-4 mb-2">
-                <p className="text-sm font-semibold text-destructive">
-                  ⚠ 100점 보정 시 최대 배점을 넘지 않도록 난이도 간격이 자동으로 좁아질 수 있습니다.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 mt-6 p-3 bg-accent/30 rounded-lg">
-              <Switch id="ratio-mode" checked={useRatioMode} onCheckedChange={setUseRatioMode} />
-              <Label htmlFor="ratio-mode" className="cursor-pointer">
-                <span className="flex items-center gap-2">
-                  <Percent className="w-4 h-4" />
-                  비율로 입력하기
-                </span>
-              </Label>
-            </div>
-
-            {useRatioMode && (
-              <div className="mt-4 p-4 bg-accent/20 rounded-lg space-y-3">
-                <p className="text-sm text-muted-foreground">각 난이도별 비율을 입력하세요 (합계: 100%)</p>
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  {(["A", "B", "C", "D", "E"] as Difficulty[]).map((difficulty) => (
-                    <div key={difficulty} className="space-y-2">
-                      <Label htmlFor={`ratio-${difficulty}`}>{difficulty} (%)</Label>
-                      <Input
-                        id={`ratio-${difficulty}`}
-                        type="number"
-                        step="0.1"
-                        value={ratioInputs[difficulty]}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setRatioInputs((prev) => ({ ...prev, [difficulty]: v }));
-                          setRatios((prev) => ({ ...prev, [difficulty]: v === "" ? 0 : Number(v) || 0 }));
-                        }}
-                        placeholder="20"
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">비율 합계:</span>
-                  <span
-                    className={`font-semibold ${Math.abs(Object.values(ratios).reduce((sum, r) => sum + r, 0) - 100) < 0.01 ? "text-green-600" : "text-destructive"}`}
-                  >
-                    {Object.values(ratios)
-                      .reduce((sum, r) => sum + r, 0)
-                      .toFixed(1)}
-                    %
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row flex-wrap gap-2 mt-6">
-              {useRatioMode ? (
-                <Button onClick={createRowsByRatio} className="w-full sm:w-auto">
-                  <Percent className="w-4 h-4 mr-2" />
-                  비율로 선다형 문항 생성하기
-                </Button>
-              ) : (
-                <>
-                  <Button onClick={createRows} className="w-full sm:w-auto">
-                    선다형 문항 행 만들기
-                  </Button>
-                  <Button onClick={autoFillDifficulty} variant="secondary" className="w-full sm:w-auto">
-                    <Sparkles className="w-4 h-4 mr-2" />
-                    선다형 난이도 예시 자동 채우기
-                  </Button>
-                </>
-              )}
-              <Button onClick={createWrittenRows} variant="outline" className="w-full sm:w-auto">
-                서술형 배점 + 부분점수 입력
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {questions.length > 0 && (
-          <Card className="border-primary/20 shadow-lg">
-            <CardHeader>
-              <CardTitle>1단계: 선다형 문항 난이도 선택</CardTitle>
-              <CardDescription>난이도: A / B / C / D / E</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="border-b-2 border-primary/20">
-                      <th className="p-3 text-left font-semibold">문항</th>
-                      <th className="p-3 text-left font-semibold">난이도</th>
-                      <th className="p-3 text-left font-semibold">배점</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {questions.map((q) => (
-                      <tr key={q.id} className="border-b border-border hover:bg-accent/50 transition-colors">
-                        <td className="p-3 font-medium">{q.id}번</td>
-                        <td className="p-3">
-                          <Select
-                            value={q.difficulty}
-                            onValueChange={(value) => updateDifficulty(q.id, value as Difficulty)}
-                          >
-                            <SelectTrigger className="w-32">
-                              <SelectValue placeholder="선택" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="A">A</SelectItem>
-                              <SelectItem value="B">B</SelectItem>
-                              <SelectItem value="C">C</SelectItem>
-                              <SelectItem value="D">D</SelectItem>
-                              <SelectItem value="E">E</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </td>
-                        <td className="p-3">
-                          {result ? (
-                            <Input
-                              type="number"
-                              step="0.1"
-                              value={q.score}
-                              onChange={(e) => updateQuestionScore(q.id, e.target.value)}
-                              className="w-24 font-mono"
-                            />
-                          ) : (
-                            <span className="font-mono">{q.score > 0 ? formatScore(q.score) : "-"}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="flex flex-col sm:flex-row flex-wrap gap-2 mt-6">
-                <Button onClick={calculateScores} size="lg" className="w-full sm:w-auto">
-                  <Calculator className="w-4 h-4 mr-2" />
-                  선다형 배점 계산하기
-                </Button>
-                {result && Math.abs(result.deficit) >= 0.01 && (
-                  <Button
-                    onClick={autoAdjustTo100}
-                    variant="default"
-                    size="lg"
-                    className="w-full sm:w-auto bg-gradient-to-r from-primary to-secondary"
-                  >
-                    <Sparkles className="w-4 h-4 mr-2" />
-                    100점 자동 맞추기
-                  </Button>
-                )}
-                <Button onClick={reset} variant="outline" size="lg" className="w-full sm:w-auto">
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  입력 초기화
-                </Button>
-                {result && (
-                  <Button onClick={downloadExcel} variant="secondary" size="lg" className="w-full sm:w-auto">
-                    <Download className="w-4 h-4 mr-2" />
-                    엑셀로 다운로드
-                  </Button>
+                  },
+                  "제한 없음",
+                  "0.1",
                 )}
               </div>
-            </CardContent>
-          </Card>
-        )}
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                최대 배점을 넣으면, 100점 자동 맞추기에서 그 점수를 넘지 않도록 난이도 간격이 좁아질 수 있습니다.
+              </p>
 
-        {writtenQuestions.length > 0 && (
-          <Card className="border-secondary/20 shadow-lg">
-            <CardHeader>
-              <CardTitle>2단계: 서술형 문항 배점 및 부분점수 입력</CardTitle>
-              <CardDescription>
-                서술형 총점과 문항 수를 기준으로 기본 배점이 만들어지며, 각 문항의 배점과 부분점수를 자유롭게 수정할 수
-                있습니다.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="border-b-2 border-secondary/20">
-                      <th className="p-3 text-left font-semibold">문항</th>
-                      <th className="p-3 text-left font-semibold">배점 (최대 점수)</th>
-                      <th className="p-3 text-left font-semibold">부분점수 (예: 3,2,1)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {writtenQuestions.map((w) => (
-                      <tr key={w.id} className="border-b border-border hover:bg-accent/50 transition-colors">
-                        <td className="p-3 font-medium">서술형 {w.id}번</td>
-                        <td className="p-3">
-                          <Input
-                            type="number"
-                            step="0.5"
-                            value={w.maxScore}
-                            onChange={(e) => updateWrittenMaxScore(w.id, e.target.value)}
-                            className="w-24"
-                          />
-                        </td>
-                        <td className="p-3">
-                          <Input
-                            type="text"
-                            placeholder="예: 3,2,1"
-                            value={w.partialScores}
-                            onChange={(e) => updateWrittenPartialScores(w.id, e.target.value)}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="mt-4 flex items-center justify-between rounded-md bg-muted px-3 py-2.5">
+                <label htmlFor="ratio-mode" className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                  <Percent className="h-4 w-4 text-primary" aria-hidden />
+                  난이도 비율로 문항 만들기
+                </label>
+                <Switch id="ratio-mode" checked={useRatioMode} onCheckedChange={setUseRatioMode} />
               </div>
-            </CardContent>
-          </Card>
-        )}
 
-        {result && (
-          <div className="space-y-4 md:space-y-6">
-            <Card className="border-secondary/20 shadow-lg">
-              <CardHeader>
-                <CardTitle>3단계: 배점 결과 확인</CardTitle>
-                <CardDescription>
-                  선다형과 서술형 배점 구성이 지필평가 총점 100점에 맞게 설계되었는지 확인합니다.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 md:space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 p-3 md:p-4 bg-accent/30 rounded-lg">
-                  <div>
-                    <div className="text-xs md:text-sm text-muted-foreground">선다형 문항 수</div>
-                    <div className="text-xl md:text-2xl font-bold">{questions.length}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs md:text-sm text-muted-foreground">선다형 배점 합계 (계산값)</div>
-                    <div className="text-xl md:text-2xl font-bold">{formatScore(result.totalScore)}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs md:text-sm text-muted-foreground">선다형 부족값 (선다형 총점 - 합계)</div>
-                    <div
-                      className={`text-xl md:text-2xl font-bold ${
-                        Math.abs(result.deficit) < 0.01
-                          ? "text-green-600 dark:text-green-400"
-                          : "text-orange-600 dark:text-orange-400"
-                      }`}
-                    >
-                      {formatScore(result.deficit)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                  <div className="space-y-1">
-                    <div className="text-sm text-muted-foreground">서술형 총점 (계획)</div>
-                    <div className="text-2xl font-bold">{formatScore(writtenScore)}</div>
-                    <div className="text-sm text-muted-foreground mt-2">서술형 배점 합계 (계산값)</div>
-                    <div className="text-xl font-bold">{formatScore(writtenAllocatedTotal)}</div>
-                    <div className="text-sm text-muted-foreground mt-1">
-                      서술형 부족값 (서술형 총점 - 합계):{" "}
-                      <span
-                        className={
-                          Math.abs(writtenDeficit) < 0.01
-                            ? "text-green-600 dark:text-green-400 font-semibold"
-                            : "text-orange-600 dark:text-orange-400 font-semibold"
-                        }
-                      >
-                        {formatScore(writtenDeficit)}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1">서술형 문항 수: {writtenQuestionCount}문항</div>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-sm text-muted-foreground">지필평가 총점 (선다형 + 서술형)</div>
-                    <div className="text-2xl font-bold">{formatScore(combinedAllocatedTotal)}</div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      계획 총점: {formatScore(combinedPlannedTotal)} (선다형 총점 + 서술형 총점)
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="font-semibold mb-2 md:mb-3 text-base md:text-lg">선다형 난이도별 기준 점수</h3>
-                  <p className="text-xs md:text-sm text-muted-foreground mb-2 md:mb-3">
-                    C 수준을 기준으로 A·B·D·E 점수를 난이도별 점수 차이만큼 ± 적용합니다.
-                  </p>
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3">
-                    {Object.entries(result.baseScores).map(([difficulty, score]) => (
-                      <div
-                        key={difficulty}
-                        className="p-3 bg-gradient-to-br from-primary/10 to-secondary/10 rounded-lg border border-primary/20"
-                      >
-                        <div className="text-sm font-medium text-muted-foreground">{difficulty}</div>
-                        <div className="text-xl font-bold">{formatScore(score)}</div>
+              {useRatioMode && (
+                <div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {LEVELS.map((d) => (
+                      <div key={d}>
+                        <label htmlFor={`ratio-${d}`} className="mb-1 block text-center text-xs font-semibold text-primary">
+                          {d}
+                        </label>
+                        <Input
+                          id={`ratio-${d}`}
+                          type="number"
+                          inputMode="decimal"
+                          step="0.1"
+                          value={ratioInputs[d as keyof typeof ratioInputs]}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setRatioInputs((prev) => ({ ...prev, [d]: v }));
+                            setRatios((prev) => ({ ...prev, [d]: v === "" ? 0 : Number(v) || 0 }));
+                          }}
+                          className="num h-9 px-1 text-center"
+                          aria-label={`${d} 난이도 비율(%)`}
+                        />
                       </div>
                     ))}
                   </div>
+                  <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+                    {LEVELS.map((d, i) => (
+                      <div
+                        key={d}
+                        style={{
+                          width: `${Math.max(0, ratios[d as keyof typeof ratios]) / Math.max(ratioSum, 100) * 100}%`,
+                          background: `hsl(333 71% ${32 + i * 12}%)`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <p className={`text-right text-xs font-semibold num ${ratioOk ? "text-[hsl(var(--ok))]" : "text-destructive"}`}>
+                    합계 {ratioSum.toFixed(1)}%{ratioOk ? "" : " (100%가 되어야 합니다)"}
+                  </p>
                 </div>
+              )}
 
-                <div>
-                  <h3 className="font-semibold mb-2 md:mb-3 text-base md:text-lg">선다형 난이도별 개수 및 비율</h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse">
-                      <thead>
-                        <tr className="border-b-2 border-secondary/20">
-                          <th className="p-3 text-left font-semibold">난이도</th>
-                          <th className="p-3 text-left font-semibold">문항 수</th>
-                          <th className="p-3 text-left font-semibold">비율</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Object.entries(result.difficultyCounts).map(([difficulty, count]) => (
-                          <tr key={difficulty} className="border-b border-border">
-                            <td className="p-3 font-medium">{difficulty}</td>
-                            <td className="p-3">{count}</td>
-                            <td className="p-3 font-mono">{result.difficultyPercentages[difficulty]}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+              <div className="mt-4 grid gap-2">
+                {useRatioMode ? (
+                  <Button onClick={createRowsByRatio} className="h-10 w-full">
+                    비율대로 선다형 문항 만들기
+                  </Button>
+                ) : (
+                  <>
+                    <Button onClick={createRows} className="h-10 w-full">
+                      선다형 문항 만들기
+                    </Button>
+                    <Button onClick={autoFillDifficulty} variant="outline" className="h-10 w-full">
+                      <Sparkles className="mr-2 h-4 w-4" aria-hidden />
+                      난이도 예시로 채우기
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="field-group">
+              <h3 className="field-group-title">서술형</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {numberField(
+                  "writtenScore",
+                  "총점",
+                  writtenScoreInput,
+                  (v) => {
+                    setWrittenScoreInput(v);
+                    setWrittenScore(v === "" ? 0 : Number(v) || 0);
+                  },
+                  "예: 30",
+                )}
+                {numberField(
+                  "writtenQuestionCount",
+                  "문항 수",
+                  writtenQuestionCountInput,
+                  (v) => {
+                    setWrittenQuestionCountInput(v);
+                    setWrittenQuestionCount(v === "" ? 0 : Number(v) || 0);
+                  },
+                  "예: 3",
+                )}
+              </div>
+              <Button onClick={createWrittenRows} variant="outline" className="mt-4 h-10 w-full">
+                서술형 문항 만들기
+              </Button>
+            </div>
+
+            <p className="mt-5 border-t border-dashed pt-4 text-xs leading-relaxed text-muted-foreground">
+              선다형만 보면 선다형 총점을 100점으로, 서술형을 함께 보면 두 총점의 합이 100점이 되도록 입력하세요.
+            </p>
+          </aside>
+
+          {/* ── 작업 영역 ── */}
+          <main className="min-w-0 space-y-6">
+            {questions.length === 0 && writtenQuestions.length === 0 && (
+              <section className="sheet flex flex-col items-center px-6 py-14 text-center">
+                <div className="mb-5 flex gap-2" aria-hidden>
+                  {LEVELS.map((d, i) => (
+                    <span key={d} className="omr-bubble" aria-checked={i === 2 ? "true" : "false"}>
+                      {d}
+                    </span>
+                  ))}
+                </div>
+                <h2 className="font-serif text-xl font-bold">아직 만든 문항이 없습니다</h2>
+                <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+                  왼쪽에 선다형 총점과 문항 수를 입력하고 <b className="text-foreground">선다형 문항 만들기</b>를 누르세요.
+                  문항마다 A~E 중 난이도 하나를 표시하면 배점을 계산할 수 있습니다.
+                </p>
+              </section>
+            )}
+
+            {/* 총점 현황 */}
+            {(questions.length > 0 || writtenQuestions.length > 0) && (
+              <section className="sheet overflow-hidden" aria-live="polite">
+                <div className="grid grid-cols-3 divide-x">
+                  {[
+                    { label: "선다형", value: result ? result.totalScore : 0, plan: totalScore, ok: mcBalanced, ready: !!result },
+                    { label: "서술형", value: writtenAllocatedTotal, plan: writtenScore, ok: writtenBalanced, ready: true },
+                    {
+                      label: "지필평가 총점",
+                      value: combinedAllocatedTotal,
+                      plan: combinedPlannedTotal,
+                      ok: !!result && mcBalanced && writtenBalanced,
+                      ready: !!result,
+                    },
+                  ].map((s) => (
+                    <div key={s.label} className="px-3 py-4 md:px-5">
+                      <div className="text-xs text-muted-foreground md:text-sm">{s.label}</div>
+                      <div className="mt-1 flex items-baseline gap-1">
+                        <span
+                          className={`num text-2xl font-bold md:text-[2rem] ${
+                            !s.ready ? "text-muted-foreground" : s.ok ? "text-[hsl(var(--ok))]" : "text-[hsl(var(--warn))]"
+                          }`}
+                        >
+                          {s.ready ? formatScore(s.value) : "–"}
+                        </span>
+                        <span className="num text-sm text-muted-foreground">/ {formatScore(s.plan)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-col gap-3 border-t bg-muted/60 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
+                  <p className="text-sm">
+                    {!result ? (
+                      <>
+                        난이도 표시 <b className="num">{markedCount}</b> / {questions.length}문항 — 모두 표시한 뒤 배점을
+                        계산하세요.
+                      </>
+                    ) : mcBalanced ? (
+                      <span className="flex items-center gap-1.5 font-medium text-[hsl(var(--ok))]">
+                        <Check className="h-4 w-4" aria-hidden />
+                        선다형 배점이 총점과 정확히 맞습니다.
+                      </span>
+                    ) : (
+                      <span className="font-medium text-[hsl(var(--warn))]">
+                        선다형이 총점보다 <b className="num">{formatScore(Math.abs(result.deficit))}점</b>{" "}
+                        {result.deficit > 0 ? "모자랍니다" : "많습니다"}.
+                      </span>
+                    )}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {questions.length > 0 && (
+                      <Button onClick={calculateScores} variant={result ? "outline" : "default"} className="h-9">
+                        <Calculator className="mr-2 h-4 w-4" aria-hidden />
+                        {result ? "다시 계산" : "배점 계산하기"}
+                      </Button>
+                    )}
+                    {result && !mcBalanced && (
+                      <Button onClick={autoAdjustTo100} className="h-9">
+                        <Sparkles className="mr-2 h-4 w-4" aria-hidden />
+                        100점 자동 맞추기
+                      </Button>
+                    )}
+                    {result && (
+                      <Button onClick={downloadExcel} variant="outline" className="h-9">
+                        <Download className="mr-2 h-4 w-4" aria-hidden />
+                        엑셀로 저장
+                      </Button>
+                    )}
+                    <Button onClick={reset} variant="ghost" className="h-9 text-muted-foreground">
+                      <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+                      초기화
+                    </Button>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              </section>
+            )}
 
-            <Card className="bg-gradient-to-br from-primary/5 to-secondary/5 border-primary/20 shadow-lg">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-secondary" />
-                  활용 팁
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <p>
-                  1. 선다형 총점 · 난이도별 점수 차이를 입력하고, 각 문항의 난이도를 지정한 뒤 "선다형 배점 계산하기"를
-                  누릅니다.
-                </p>
-                <p>
-                  2. 선다형 부족값이 0이 되도록 일부 문항의 난이도를 상향/하향 조정하면, 엑셀과 같은 방식으로 선다형
-                  배점을 완성할 수 있습니다.
-                </p>
-                <p>
-                  3. 서술형 총점과 서술형 문항 수를 입력한 뒤 "서술형 배점 + 부분점수 입력" 버튼을 누르면, 서술형 문항별
-                  배점을 자동으로 생성하고 자유롭게 수정할 수 있습니다.
-                </p>
-                <p>
-                  4. 각 서술형 문항 옆 부분점수 입력란에 예: 3,2,1 형태로 부분점수를 기록하면, 채점 기준 정리에 도움이
-                  됩니다.
-                </p>
-                <p>
-                  5. 선다형으로만 평가한다면 선다형 총점을 100점으로, 서술형을 포함한다면 선다형 + 서술형 총점이 100점이
-                  되도록 설계해 주세요.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        )}
+            {/* 1단계: OMR 답안지 */}
+            {questions.length > 0 && (
+              <section className="sheet">
+                <div className="sheet-head">
+                  <h2 className="sheet-title">
+                    <span className="step-no">1</span>
+                    선다형 난이도 표시
+                  </h2>
+                  <p className="text-xs text-muted-foreground md:text-sm">
+                    A 상 · B 중상 · C 중 · D 중하 · E 하
+                  </p>
+                </div>
+                <div className="px-4 pb-5 pt-2 md:px-6">
+                  <div className="omr-grid">
+                    {questions.map((q) => (
+                      <div key={q.id} className="omr-row">
+                        <div className="omr-no num">{q.id}</div>
+                        <div className="omr-bubbles" role="radiogroup" aria-label={`${q.id}번 난이도`}>
+                          {LEVELS.map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              role="radio"
+                              aria-checked={q.difficulty === d}
+                              aria-label={`${d} (${diffLabel(d)})`}
+                              className="omr-bubble"
+                              onClick={() => updateDifficulty(q.id, d)}
+                            >
+                              {d}
+                            </button>
+                          ))}
+                        </div>
+                        {result ? (
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.1"
+                            value={q.score}
+                            onChange={(e) => updateQuestionScore(q.id, e.target.value)}
+                            className="omr-score"
+                            data-integer={isIntegerScore(q.score)}
+                            aria-label={`${q.id}번 배점`}
+                            title={isIntegerScore(q.score) ? "정수 배점입니다. 소수 배점으로 바꿔 주세요." : undefined}
+                          />
+                        ) : (
+                          <span className="num text-right text-sm text-muted-foreground">
+                            {q.score > 0 ? formatScore(q.score) : "–"}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {integerItems.length > 0 && (
+                    <p className="mt-3 text-sm font-medium text-[hsl(var(--warn))]">
+                      정수 배점이 있습니다: {integerItems.join(", ")}번. 변별을 위해 소수 배점으로 바꿔 주세요.
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
 
-        <div className="text-center text-xs text-muted-foreground mt-10 pb-4">© 2025 대전이문고 Jennifer Hwang</div>
+            {/* 난이도별 기준 점수 */}
+            {result && (
+              <section className="sheet">
+                <div className="sheet-head">
+                  <h2 className="sheet-title">난이도별 기준 점수</h2>
+                  <p className="text-xs text-muted-foreground md:text-sm">
+                    난이도별 점수 차이 {formatScore(scoreDiff)}점 기준
+                  </p>
+                </div>
+                <div className="p-4 md:p-6">
+                  <div className="ladder">
+                    {LEVELS.map((d) => {
+                      const count = result.difficultyCounts[d] ?? 0;
+                      return (
+                        <div key={d} className={`ladder-cell ${count === 0 ? "opacity-40" : ""}`}>
+                          <span className="text-xs text-muted-foreground">
+                            {d} {diffLabel(d)}
+                          </span>
+                          <span className="num text-xl font-bold md:text-2xl">
+                            {count === 0 ? "–" : formatScore(result.baseScores[d])}
+                          </span>
+                          <span className="num text-xs text-muted-foreground">
+                            {count}문항 · {result.difficultyPercentages[d]}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* 2단계: 서술형 */}
+            {writtenQuestions.length > 0 && (
+              <section className="sheet">
+                <div className="sheet-head">
+                  <h2 className="sheet-title">
+                    <span className="step-no">2</span>
+                    서술형 배점과 부분점수
+                  </h2>
+                  <p className="text-xs text-muted-foreground md:text-sm">배점과 부분점수는 직접 고칠 수 있습니다</p>
+                </div>
+                <div className="overflow-x-auto px-4 pb-5 pt-2 md:px-6">
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="text-left text-muted-foreground">
+                        <th className="py-2 pr-3 font-medium">문항</th>
+                        <th className="py-2 pr-3 font-medium">배점</th>
+                        <th className="py-2 font-medium">부분점수</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {writtenQuestions.map((w) => (
+                        <tr key={w.id} style={{ borderTop: "1px solid hsl(var(--omr-line))" }}>
+                          <td className="py-2 pr-3">
+                            <span className="omr-no num inline-flex w-auto px-2">서술 {w.id}</span>
+                          </td>
+                          <td className="py-2 pr-3">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.5"
+                              value={w.maxScore}
+                              onChange={(e) => updateWrittenMaxScore(w.id, e.target.value)}
+                              className="omr-score w-24"
+                              aria-label={`서술형 ${w.id}번 배점`}
+                            />
+                          </td>
+                          <td className="py-2">
+                            <Input
+                              type="text"
+                              placeholder="예: 3, 2, 1"
+                              value={w.partialScores}
+                              onChange={(e) => updateWrittenPartialScores(w.id, e.target.value)}
+                              className="h-8"
+                              aria-label={`서술형 ${w.id}번 부분점수`}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            <details className="sheet group px-5 py-4 md:px-6">
+              <summary className="cursor-pointer list-none font-serif text-base font-bold">
+                <span className="mr-1 inline-block text-primary transition-transform group-open:rotate-90">›</span>
+                사용 방법
+              </summary>
+              <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-muted-foreground">
+                <li>선다형 총점·문항 수·난이도별 점수 차이를 입력하고 선다형 문항을 만듭니다.</li>
+                <li>문항마다 A~E 중 난이도 하나를 표시합니다. 비율로 만들었다면 이미 표시되어 있습니다.</li>
+                <li>배점 계산하기를 누르고, 총점과 차이가 나면 100점 자동 맞추기를 누릅니다.</li>
+                <li>서술형이 있으면 서술형 문항을 만들고 배점과 부분점수(예: 3, 2, 1)를 정리합니다.</li>
+                <li>지필평가 총점이 초록색이면 완성입니다. 엑셀로 저장해 보관하세요.</li>
+              </ol>
+            </details>
+          </main>
+        </div>
+
+        <footer className="mt-10 text-center text-xs text-muted-foreground">© 2025 대전이문고등학교 Jennifer Hwang</footer>
       </div>
     </div>
   );
