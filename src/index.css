@@ -1,6 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -11,35 +9,41 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    --background: 240 4% 95%;
-    --foreground: 240 5% 10%;
+    --background: 225 14% 95%;
+    --foreground: 230 21% 16%;
 
-    --card: 0 0% 98%;
-    --card-foreground: 240 5% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 230 21% 16%;
 
-    --popover: 240 5% 90%;
-    --popover-foreground: 240 5% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 230 21% 16%;
 
     --primary: 333 71% 50%;
     --primary-foreground: 327 73% 97%;
 
-    --secondary: 240 5% 33%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 230 21% 16%;
+    --secondary-foreground: 0 0% 100%;
 
-    --muted: 240 4% 83%;
-    --muted-foreground: 240 5% 10%;
+    --muted: 225 14% 95%;
+    --muted-foreground: 228 9% 42%;
 
-    --accent: 355 100% 97%;
-    --accent-foreground: 349 89% 60%;
+    --accent: 333 80% 97%;
+    --accent-foreground: 333 71% 40%;
 
     --destructive: 0 72% 50%;
     --destructive-foreground: 0 85% 97%;
 
-    --border: 240 4% 83%;
-    --input: 240 4% 83%;
+    --border: 228 13% 86%;
+    --input: 228 13% 80%;
     --ring: 333 71% 50%;
 
-    --radius: 1.5rem;
+    --radius: 0.5rem;
+
+    --omr: 333 71% 50%;
+    --omr-line: 333 75% 86%;
+    --omr-wash: 333 80% 97%;
+    --ok: 153 63% 33%;
+    --warn: 22 90% 40%;
 
     --sidebar-background: 0 0% 98%;
 
@@ -69,9 +73,9 @@ All colors MUST be HSL.
 
     --sidebar: 0 0% 98%;
 
-    --font-sans: 'Poppins', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+    --font-sans: 'IBM Plex Sans KR', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
 
-    --font-serif: 'Merriweather', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+    --font-serif: 'Gowun Batang', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
 
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 
@@ -156,5 +160,115 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground;
+  }
+}
+/* ── 지필평가 배점 계산기: 시험지·OMR 스타일 ───────────────────── */
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid hsl(var(--omr));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* 시험지 한 장 */
+  .sheet {
+    @apply rounded-md border bg-card;
+    box-shadow: 0 1px 0 hsl(228 13% 86%), 0 12px 32px -18px hsl(230 21% 16% / 0.25);
+  }
+  .sheet-head {
+    @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-5 pb-3 md:px-6;
+    border-bottom: 3px double hsl(var(--foreground) / 0.8);
+  }
+  .sheet-title {
+    @apply font-serif text-lg font-bold md:text-xl;
+  }
+  .step-no {
+    @apply mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold text-white align-[2px];
+    background: hsl(var(--omr));
+  }
+
+  /* 설정 패널 입력 */
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-medium text-muted-foreground;
+  }
+  .field-group + .field-group {
+    @apply mt-5 border-t border-dashed pt-5;
+  }
+  .field-group-title {
+    @apply mb-3 font-serif text-base font-bold;
+  }
+
+  /* OMR 답안지 */
+  /* 실제 OMR 카드처럼 위에서 아래로(1→10, 11→20) 채움 */
+  .omr-grid {
+    columns: 17rem;
+    column-gap: 1.75rem;
+  }
+  .omr-row {
+    @apply grid items-center gap-2 py-1.5;
+    grid-template-columns: 2.75rem 1fr 4.75rem;
+    border-bottom: 1px solid hsl(var(--omr-line));
+    break-inside: avoid;
+  }
+  .omr-no {
+    @apply flex h-8 items-center justify-center rounded-sm text-sm font-semibold;
+    background: hsl(var(--omr-wash));
+    color: hsl(var(--omr));
+  }
+  .omr-bubbles {
+    @apply flex items-center justify-between gap-1;
+  }
+  .omr-bubble {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold;
+    border: 1.5px solid hsl(var(--omr) / 0.55);
+    color: hsl(var(--omr));
+    background: hsl(var(--card));
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 120ms ease;
+  }
+  .omr-bubble:hover {
+    background: hsl(var(--omr-wash));
+  }
+  .omr-bubble[aria-checked="true"] {
+    background: hsl(var(--foreground));
+    border-color: hsl(var(--foreground));
+    color: hsl(var(--card));
+  }
+  .omr-bubble:active {
+    transform: scale(0.92);
+  }
+  .omr-score {
+    @apply h-8 w-full rounded-sm border bg-card px-2 text-right text-sm font-semibold tabular-nums;
+  }
+  .omr-score[data-integer="true"] {
+    border-color: hsl(var(--warn));
+    color: hsl(var(--warn));
+    background: hsl(22 90% 97%);
+  }
+
+  /* 난이도별 기준 점수 사다리 */
+  .ladder {
+    @apply grid grid-cols-5 overflow-hidden rounded-md border;
+  }
+  .ladder-cell {
+    @apply flex flex-col items-center gap-0.5 px-1 py-3 text-center;
+  }
+  .ladder-cell + .ladder-cell {
+    @apply border-l;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .omr-bubble {
+    transition: none;
   }
 }
