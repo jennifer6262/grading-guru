@@ -1,73 +1,70 @@
-# Welcome to your Lovable project
+# 지필평가 배점 계산기 (grading-guru)
 
-## Project info
+문항 수와 난이도(A~E)를 입력하면 지필평가 선다형·서술형 배점을 자동으로 계산하고, 총점을 정확히 맞춰 주는 웹앱입니다.
 
-**URL**: https://lovable.dev/projects/41ee4df4-64cb-460d-9767-7b8adb9883cb
+- 사용해 보기: https://grading-guru.lovable.app
+- 만든 사람: 대전이문고등학교 Jennifer Hwang
 
-## How can I edit this code?
+## 주요 기능
 
-There are several ways of editing your application.
+| 기능 | 설명 |
+|---|---|
+| 선다형 문항 행 만들기 | 문항 수만큼 행을 만들고 문항별 난이도(A~E)를 고릅니다. |
+| 비율로 입력하기 | 난이도별 비율(%)을 입력하면 비율에 맞게 문항이 자동 생성됩니다. |
+| 선다형 배점 계산하기 | C를 기준으로 난이도별 점수 차이만큼 A·B·D·E 점수를 정합니다. |
+| 100점 자동 맞추기 | 선다형 합계가 선다형 총점과 정확히 같아지도록 배점을 다시 계산합니다. |
+| 서술형 배점 + 부분점수 | 서술형 총점을 문항 수로 나눠 기본 배점을 만들고, 부분점수(예: 3,2,1)를 기록합니다. |
+| 엑셀로 다운로드 | 기본 설정, 선다형 배점표, 난이도별 점수, 서술형 배점표를 .xlsx 파일로 저장합니다. |
 
-**Use Lovable**
+## 사용 방법
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/41ee4df4-64cb-460d-9767-7b8adb9883cb) and start prompting.
+1. **기본 설정**에 선다형 총점, 선다형 문항 수, 난이도별 점수 차이를 입력합니다. 서술형이 있으면 서술형 총점과 문항 수도 입력합니다.
+2. **선다형 문항 행 만들기**(또는 **비율로 입력하기**)를 누르고, 문항별 난이도를 고릅니다.
+3. **선다형 배점 계산하기**를 누릅니다.
+4. 선다형 부족값이 0이 아니면 **100점 자동 맞추기**를 누릅니다.
+5. 서술형이 있으면 **서술형 배점 + 부분점수 입력**에서 배점을 확인·수정합니다.
+6. **3단계: 배점 결과 확인**에서 지필평가 총점을 확인하고 **엑셀로 다운로드**합니다.
 
-Changes made via Lovable will be committed automatically to this repo.
+> 선다형만 평가하면 선다형 총점을 100점으로, 서술형을 포함하면 선다형 + 서술형 총점이 100점이 되도록 입력하세요.
 
-**Use your preferred IDE**
+## 100점 자동 맞추기가 지키는 규칙
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+모든 점수를 0.1점 단위 정수로 바꿔 계산하므로 소수점 오차가 생기지 않습니다. 아래 조건을 모두 만족하는 배점 중 입력한 난이도 간격에 가장 가까운 조합을 고릅니다.
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+1. 선다형 합계 = 선다형 총점 (정확히 일치)
+2. A > B > C > D > E (난이도 역전·동점 없음)
+3. 정수 배점 금지 (예: 4.0점 대신 3.9점 또는 4.1점)
+4. 0점 초과, **문항 최대 배점** 이하 (입력한 경우)
 
-Follow these steps:
+참고 사항
+
+- 총점을 정확히 맞추려면 난이도 간격이 입력값과 0.1~0.2점 정도 달라질 수 있습니다. 실제 간격은 계산 후 안내 메시지로 보여 줍니다.
+- 문항 수 분포에 따라 같은 난이도 문항을 모두 같은 점수로는 총점을 맞출 수 없는 경우가 있습니다(예: 난이도별 문항 수가 모두 3의 배수인데 총점이 100점). 이때만 한 난이도 안의 일부 문항을 0.1~0.3점 조정하고, 조정한 문항 번호를 알려 줍니다.
+- 최대 배점이 너무 낮아 총점을 채울 수 없으면 그 이유를 안내합니다.
+
+## 직접 실행하기
+
+[Node.js](https://nodejs.org/)가 설치되어 있어야 합니다.
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+git clone https://github.com/jennifer6262/grading-guru.git
+cd grading-guru
+npm install
+npm run dev      # 개발 서버 실행 (http://localhost:8080)
+npm run build    # 배포용 빌드 (dist 폴더 생성)
 ```
 
-**Edit a file directly in GitHub**
+## 폴더 구조
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+```
+src/
+├── pages/Index.tsx       # 화면과 입력·계산 흐름
+├── lib/scoreSolver.ts    # 100점 자동 맞추기 계산 엔진
+└── components/ui/        # 버튼·입력창 등 화면 부품 (shadcn/ui)
+```
 
-**Use GitHub Codespaces**
+## 사용 기술
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, SheetJS(xlsx)
 
-## What technologies are used for this project?
-
-This project is built with:
-
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/41ee4df4-64cb-460d-9767-7b8adb9883cb) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+처음 화면은 [Lovable](https://lovable.dev)로 만들었으며, 이 저장소에 올린 변경 사항은 Lovable 프로젝트에도 반영됩니다.
