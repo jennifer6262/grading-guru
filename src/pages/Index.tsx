@@ -8,6 +8,7 @@ import { Calculator, RefreshCw, Sparkles, Download, Percent } from "lucide-react
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
+import { solveScores, splitWritten } from "@/lib/scoreSolver";
 
 type Difficulty = "A" | "B" | "C" | "D" | "E" | "";
 
@@ -184,12 +185,12 @@ const Index = () => {
       return;
     }
 
-    const baseWritten = writtenQuestionCount > 0 ? writtenScore / writtenQuestionCount : 0;
-    const defaultScore = Number(baseWritten.toFixed(1));
+    // 합계가 서술형 총점과 정확히 같도록 0.1점 단위로 배분 (예: 20점·3문항 → 6.7, 6.7, 6.6)
+    const defaultScores = splitWritten(writtenScore, writtenQuestionCount);
 
     const newWrittenQuestions: WrittenQuestion[] = Array.from({ length: writtenQuestionCount }, (_, i) => ({
       id: i + 1,
-      maxScore: defaultScore,
+      maxScore: defaultScores[i],
       partialScores: "",
     }));
 
@@ -319,7 +320,8 @@ const Index = () => {
     }
     // 기본 계산 방식
     else {
-      const baseMiddle = totalScore / questionCount;
+      // 입력값이 아니라 실제 생성된 문항 행 개수 기준
+      const baseMiddle = totalScore / questions.length;
       baseScores = {
         A: baseMiddle + 2 * scoreDiff,
         B: baseMiddle + scoreDiff,
@@ -390,196 +392,42 @@ const Index = () => {
       toast.error("먼저 배점을 계산해주세요");
       return;
     }
-
-    const deficit = result.deficit;
-    if (Math.abs(deficit) < 0.01) {
-      toast.info("이미 100점에 맞춰져 있습니다");
+    if (Math.abs(result.deficit) < 0.01) {
+      toast.info("이미 총점에 맞춰져 있습니다");
       return;
     }
 
-    const baseScores = result.baseScores;
-    const totalQuestions = questions.length;
-    const targetTotal = totalScore;
-    const difficulties: Difficulty[] = ["A", "B", "C", "D", "E"];
+    // 0.1점 단위 정수 탐색으로 총점·난이도 순서·정수 금지·최대 배점을 동시에 만족하는 배점을 찾음
+    const res = solveScores({
+      total: totalScore,
+      difficulties: questions.map((q) => q.difficulty),
+      gap: scoreDiff,
+      maxScore,
+    });
 
-    // === 방법 1: 문항 개수는 그대로, 모든 난이도를 아주 미세하게 동일 비율로 조정 ===
-    const currentCounts: Record<string, number> = {
-      A: result.difficultyCounts["A"] ?? 0,
-      B: result.difficultyCounts["B"] ?? 0,
-      C: result.difficultyCounts["C"] ?? 0,
-      D: result.difficultyCounts["D"] ?? 0,
-      E: result.difficultyCounts["E"] ?? 0,
-    };
-
-    if (totalQuestions === 0) {
-      toast.error("조정할 선다형 문항이 없습니다");
+    if (!res.ok) {
+      toast.error(res.message, { duration: 8000 });
       return;
     }
 
-    // 전체 부족/초과 점수를 모든 문항에 균등 분배 → 난이도 간 간격은 그대로 유지
-    const perQuestionAdjustment = deficit / totalQuestions;
-
-    const finalScores: Record<string, number> = {
-      A: baseScores["A"] + perQuestionAdjustment,
-      B: baseScores["B"] + perQuestionAdjustment,
-      C: baseScores["C"] + perQuestionAdjustment,
-      D: baseScores["D"] + perQuestionAdjustment,
-      E: baseScores["E"] + perQuestionAdjustment,
-    };
-
-    // 소수점 0 방지를 위한 미세 조정
-    const biasMap: Record<string, "up" | "down"> = {
-      A: "up",
-      B: "up",
-      C: "up",
-      D: "down",
-      E: "down",
-    };
-
-    (Object.keys(finalScores) as Difficulty[]).forEach((key) => {
-      const score = finalScores[key];
-      const rounded = Number(score.toFixed(1));
-      const fractional = rounded % 1;
-      // 소수점이 0이면 미세 조정
-      if (Math.abs(fractional) < 0.0001) {
-        finalScores[key] = biasMap[key] === "up" ? rounded + 0.1 : rounded - 0.1;
-      } else {
-        finalScores[key] = rounded;
-      }
-    });
-
-    // 문항에 새 점수 적용
-    const updatedQuestions = questions.map((q) => ({
-      ...q,
-      score: finalScores[q.difficulty] || 0,
-    }));
-
-    let newTotal = updatedQuestions.reduce((sum, q) => sum + q.score, 0);
-
-    // 정확히 100점을 맞추기 위한 최종 보정
-    const finalDeficit = targetTotal - newTotal;
-    if (Math.abs(finalDeficit) > 0.01) {
-      // 가장 많은 난이도에 오차를 분산
-      const maxCountDifficulty = (Object.keys(currentCounts) as Difficulty[]).reduce((a, b) =>
-        currentCounts[a] > currentCounts[b] ? a : b,
-      );
-
-      const adjustment = finalDeficit / currentCounts[maxCountDifficulty];
-      finalScores[maxCountDifficulty] = Number((finalScores[maxCountDifficulty] + adjustment).toFixed(1));
-
-      // 다시 적용
-      const reUpdatedQuestions = updatedQuestions.map((q) => ({
-        ...q,
-        score: finalScores[q.difficulty] || 0,
-      }));
-
-      newTotal = reUpdatedQuestions.reduce((sum, q) => sum + q.score, 0);
-
-      setQuestions(reUpdatedQuestions);
-      setResult({
-        questions: reUpdatedQuestions,
-        totalScore: newTotal,
-        deficit: targetTotal - newTotal,
-        baseScores: finalScores,
-        difficultyCounts: currentCounts,
-        difficultyPercentages: result.difficultyPercentages,
-      });
-    } else {
-      setQuestions(updatedQuestions);
-      setResult({
-        questions: updatedQuestions,
-        totalScore: newTotal,
-        deficit: targetTotal - newTotal,
-        baseScores: finalScores,
-        difficultyCounts: currentCounts,
-        difficultyPercentages: result.difficultyPercentages,
-      });
-    }
-
-    toast.success(`배점을 조정하여 난이도 간 간격을 그대로 유지했습니다.`, {
-      description: `A: ${formatScore(finalScores.A)}점 → E: ${formatScore(finalScores.E)}점 | 합계: ${formatScore(newTotal)}점`,
-      duration: 6000,
-    });
-  };
-  const autoAdjustTo100Method2 = () => {
-    if (!result) {
-      toast.error("먼저 배점을 계산해주세요");
-      return;
-    }
-
-    const deficit = result.deficit;
-    if (Math.abs(deficit) < 0.01) {
-      toast.info("이미 100점에 맞춰져 있습니다");
-      return;
-    }
-
-    const baseScores = result.baseScores;
-    const totalQuestions = questions.length;
-    const targetTotal = totalScore;
-
-    // === 방법 2: 보정용 문항 1개 추가 ===
-    const currentCounts: Record<string, number> = {
-      A: result.difficultyCounts["A"] ?? 0,
-      B: result.difficultyCounts["B"] ?? 0,
-      C: result.difficultyCounts["C"] ?? 0,
-      D: result.difficultyCounts["D"] ?? 0,
-      E: result.difficultyCounts["E"] ?? 0,
-    };
-
-    // 현재 총점 계산
-    const currentTotal = result.totalScore;
-    const diff = targetTotal - currentTotal;
-
-    // 보정 문항 추가: 가장 적은 난이도에 1개 추가하고 그 점수를 조정
-    let minCountDifficulty: Difficulty = "C";
-    let minCount = totalQuestions;
-    const difficulties: Difficulty[] = ["A", "B", "C", "D", "E"];
-
-    difficulties.forEach((d) => {
-      if (currentCounts[d] < minCount && currentCounts[d] > 0) {
-        minCount = currentCounts[d];
-        minCountDifficulty = d;
-      }
-    });
-
-    // 해당 난이도에 문항 1개 추가
-    const newQuestions = [...questions];
-    newQuestions.push({
-      id: questions.length + 1,
-      difficulty: minCountDifficulty,
-      score: normalizeScore(baseScores[minCountDifficulty] + diff, "down"), // 부족/초과 점수 포함, 소수점 0 방지
-    });
-
-    const newCounts = { ...currentCounts };
-    newCounts[minCountDifficulty]++;
-
-    const newTotal = newQuestions.reduce((sum, q) => sum + q.score, 0);
-
-    // 비율 재계산
-    const percentages: Record<string, string> = {};
-    Object.keys(newCounts).forEach((key) => {
-      const count = newCounts[key];
-      const percentage = newQuestions.length > 0 ? (count / newQuestions.length) * 100 : 0;
-      percentages[key] = percentage.toFixed(1) + "%";
-    });
-
-    setQuestions(newQuestions);
-    setQuestionCount(newQuestions.length);
-    setQuestionCountInput(newQuestions.length.toString());
-
+    const updatedQuestions = questions.map((q, i) => ({ ...q, score: res.scores[i] }));
+    setQuestions(updatedQuestions);
     setResult({
-      questions: newQuestions,
-      totalScore: newTotal,
-      deficit: targetTotal - newTotal,
-      baseScores,
-      difficultyCounts: newCounts,
-      difficultyPercentages: percentages,
+      questions: updatedQuestions,
+      totalScore: res.total,
+      deficit: res.deficit,
+      baseScores: res.baseScores,
+      difficultyCounts: res.counts,
+      difficultyPercentages: result.difficultyPercentages,
     });
 
-    toast.success(`방법2: ${minCountDifficulty} 난이도 보정 문항 1개를 추가했습니다.`, {
-      description: `새 합계: ${formatScore(newTotal)}점 (보정 문항 점수: ${formatScore(normalizeScore(baseScores[minCountDifficulty] + diff, "down"))}점)`,
+    toast.success(res.message, {
+      description:
+        `간격: ${res.actualGaps.join(", ")}` +
+        (res.adjustedItems.length ? ` | 개별 조정 문항: ${res.adjustedItems.join(", ")}번` : ""),
       duration: 6000,
     });
+    res.warnings.forEach((w) => toast.warning(w, { duration: 8000 }));
   };
   const reset = () => {
     setQuestions([]);
@@ -774,7 +622,7 @@ const Index = () => {
               </div>
               <div className="md:col-span-4 mb-2">
                 <p className="text-sm font-semibold text-destructive">
-                  ⚠ 100점 보정 기능 적용 시 최대 배점 값이 자동 조정될 수 있습니다.
+                  ⚠ 100점 보정 시 최대 배점을 넘지 않도록 난이도 간격이 자동으로 좁아질 수 있습니다.
                 </p>
               </div>
             </div>
